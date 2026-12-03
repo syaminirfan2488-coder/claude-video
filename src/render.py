@@ -3,15 +3,21 @@
 usage: python3 render.py SRC.mp4 TRACK.json FONTS_DIR OUT_FRAMES_PIPE_CMD...
 (see build.sh) -- writes raw BGR24 frames to stdout.
 """
-import sys, json, math, random
+import sys, os, json, math, random
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
 
 SRC, TRACK, FONTS = sys.argv[1], sys.argv[2], sys.argv[3]
 PREVIEW = [int(x) for x in sys.argv[4].split(',')] if len(sys.argv) > 4 else None
 
-NAME1, NAME2 = "MUHAMMAD SYAMIN IRFAN", "BIN MOHAMAD ROSLI"
-CODE, MATRIC = "AS125", "2026218608"
+# per-video settings (JSON via HOLO_CONFIG); defaults reproduce the first video
+CFG = json.load(open(os.environ['HOLO_CONFIG'])) if os.environ.get('HOLO_CONFIG') else {}
+NAME1 = CFG.get('name1', "MUHAMMAD SYAMIN IRFAN"); NAME2 = CFG.get('name2', "BIN MOHAMAD ROSLI")
+CODE = CFG.get('code', "AS125"); MATRIC = CFG.get('matric', "2026218608")
+SIDE = CFG.get('side', 'right')          # which side of the subject the panel floats on
+TS = CFG.get('time_scale', 1.0)          # <1 plays the intro animation faster (short clips)
+PANEL_K = CFG.get('panel_k')             # fixed panel scale (else from subject height)
+GAP = CFG.get('gap', 170)
 
 tr = json.load(open(TRACK)); TF = tr['frames']
 W, H = tr['W'], tr['H']; FPS = 60.0; N = len(TF)
@@ -71,6 +77,8 @@ T_CONN0, T_CONN1 = 2.70, 3.15
 T_NAME0, T_NAME1 = 3.15, 4.25
 T_DES0 = 4.15
 T_OFF0, T_OFF1 = 7.45, 8.30       # disappearance
+if 'off0' in CFG:  # given in real seconds; animation clock runs at 1/TS
+    T_OFF0 = CFG['off0'] / TS; T_OFF1 = T_OFF0 + 0.85
 
 # ----------------------------------------------------------------- track smoothing / panel follow
 cx = np.array([f['cx'] for f in TF]); head = np.array([f['head'] for f in TF])
@@ -200,7 +208,7 @@ PERIM_SAMPLES, _ = perim_points(POLY.astype(float), 400)
 
 def name_size():
     for s in range(64, 20, -1):
-        if sprite(NAME1, 'Orbitron-700', s, 3).shape[1] <= 920: return s
+        if max(sprite(n, 'Orbitron-700', s, 3).shape[1] for n in (NAME1, NAME2)) <= 920: return s
     return 30
 NS = name_size()
 GLYPHS = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@$"
@@ -371,7 +379,7 @@ def scan_fx(E, t, i):
     p = lin(t, T_SCAN0, T_SCAN1)
     if p <= 0 or p >= 1: return
     env = ease(lin(t, T_SCAN0, T_SCAN0 + 0.2)) * (1 - ease(lin(t, T_SCAN1 - 0.25, T_SCAN1)))
-    top, bot = head[i] - 25, feet[i] + 8
+    top, bot = head[i] - 25, min(feet[i] + 8, H - 12)
     ys = top + (bot - top) * ease(p)
     c = cx[i]; rx = sw[i] * 0.95 + 45; ry = rx * 0.14
     # trail of scan lines above beam
@@ -401,7 +409,7 @@ def brackets(E, t, i):
     if t < T_BRK0 + 0.35: a *= 0.5 + 0.5 * (int(t * 40) % 2)
     k = 1 + 0.25 * (1 - eout(lin(t, T_BRK0, T_BRK0 + 0.5)))
     c = cx[i]; mx = (sw[i] * 1.15 + 50) * k; cy_ = (head[i] + feet[i]) / 2; my = ((feet[i] - head[i]) / 2 + 30) * k
-    x0, x1, y0, y1 = c - mx, c + mx, cy_ - my, cy_ + my; L = 34
+    x0, x1, y0, y1 = c - mx, c + mx, cy_ - my, min(cy_ + my, H - 50); L = 34
     col = tuple(v * a for v in C_CYAN)
     for (x, y, dx, dy) in [(x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)]:
         cv2.line(E, (int(x), int(y)), (int(x + dx * L), int(y)), col, 2, cv2.LINE_AA)
@@ -414,9 +422,10 @@ def brackets(E, t, i):
 def connectors(E, t, i, plane, amp):
     p = ease(lin(t, T_CONN0, T_CONN1)) * (1 - ease(lin(t, T_OFF0, T_OFF0 + 0.25)))
     if p <= 0: return
-    c = cx[i]; ex = c + sw[i] * 0.5 + 34
+    sd = 1 if SIDE == 'right' else -1
+    c = cx[i]; ex = c + sd * (sw[i] * 0.5 + 34)
     for (v, ey, br) in [(205, chest[i] + 10, 1.0), (560, sh[i] + 0.42 * (feet[i] - sh[i]), 0.55)]:
-        S = plane.proj(0, v); Ept = np.array([ex, ey]); M = np.array([S[0] - 70, S[1]])
+        S = plane.proj(0 if sd > 0 else CW, v); Ept = np.array([ex, ey]); M = np.array([S[0] - sd * 70, S[1]])
         pts = [S, M, Ept]
         seg1 = np.linalg.norm(M - S); seg2 = np.linalg.norm(Ept - M); tot = seg1 + seg2; d = p * tot
         if d <= seg1: path = [S, S + (M - S) * d / seg1]
@@ -460,17 +469,19 @@ for fi in range(N):
     ok, frame = cap.read()
     if not ok: break
     if PREVIEW and fi not in PREVIEW: continue
-    t = fi / FPS
+    t = fi / FPS / TS   # animation clock
     base = grade(frame)
     E = np.zeros((H, W, 3), np.float32); G = np.zeros((H, W), np.float32)
 
     # ---- panel placement (3D)
-    k = 0.80 * hs[fi]
+    k = PANEL_K if PANEL_K else 0.80 * hs[fi]
     pw = CW * k
-    Lx = fol[fi] + sw[fi] * 0.5 + 170
-    Px = Lx + pw * 0.40
+    if SIDE == 'right':
+        Px = fol[fi] + sw[fi] * 0.5 + GAP + pw * 0.40
+    else:
+        Px = fol[fi] - sw[fi] * 0.5 - GAP - pw * 0.40
     Py = sh[fi] + 35 * hs[fi] + 7 * math.sin(t * 1.4)
-    yaw = -0.62 + 0.04 * math.sin(t * 0.8); pitch = 0.05 + 0.02 * math.sin(t * 0.63 + 1)
+    yaw = (-0.62 if SIDE == 'right' else 0.62) + 0.04 * math.sin(t * 0.8); pitch = 0.05 + 0.02 * math.sin(t * 0.63 + 1)
     X = np.array([(Px - W / 2) * Z0 / F, (Py - H / 2) * Z0 / F, Z0])
     plane = Plane(X, rot(yaw, pitch, -0.01), k, CW, CH)
 
