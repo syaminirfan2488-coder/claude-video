@@ -11,7 +11,7 @@ SRC, TRACK, FONTS = sys.argv[1], sys.argv[2], sys.argv[3]
 PREVIEW = [int(x) for x in sys.argv[4].split(',')] if len(sys.argv) > 4 else None
 
 NAME1, NAME2 = "MUHAMMAD SYAMIN IRFAN", "BIN MOHAMAD ROSLI"
-CODE, DESIGNATION = "AS125", "STUDENT"
+CODE, MATRIC = "AS125", "2026218608"
 
 tr = json.load(open(TRACK)); TF = tr['frames']
 W, H = tr['W'], tr['H']; FPS = 60.0; N = len(TF)
@@ -173,7 +173,7 @@ def build_static():
         t = np.zeros((CH, CW), np.float32); cv2.rectangle(t, (560, y), (880, y + 12), 1.0, 1, cv2.LINE_AA)
         img[..., :3] += t[..., None] * np.array(C_BLUE, np.float32) * 0.8
     draw_text(img, "FULL NAME", 40, 334, 'ShareTechMono', 18, C_BLUE, 4, 0.95)
-    draw_text(img, "DESIGNATION", 40, 512, 'ShareTechMono', 18, C_BLUE, 4, 0.95)
+    draw_text(img, "MATRIC NUMBER", 40, 512, 'ShareTechMono', 18, C_BLUE, 4, 0.95)
     draw_text(img, "ID CODE", 550, 512, 'ShareTechMono', 18, C_BLUE, 4, 0.95)
     return img
 
@@ -246,8 +246,8 @@ def draw_dynamic(img, t, fi):
             if p <= 0: continue
             s = txt if p >= 1 else decode(txt, p, seed + y)
             draw_text(img, s, 40, y, 'Orbitron-700', NS, C_CORE, 3, 1.0)
-    # designation + code
-    for (txt, x, t0) in [(DESIGNATION, 40, T_DES0), (CODE, 550, T_DES0 + 0.22)]:
+    # matric number + code
+    for (txt, x, t0) in [(MATRIC, 40, T_DES0), (CODE, 550, T_DES0 + 0.22)]:
         p = lin(t, t0, t0 + 0.45)
         if p > 0:
             s = txt if p >= 1 else decode(txt, p, fi // 3 + x)
