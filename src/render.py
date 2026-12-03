@@ -207,7 +207,7 @@ FRAME_FULL = build_frame_lines(1.0)
 PERIM_SAMPLES, _ = perim_points(POLY.astype(float), 400)
 
 def name_size():
-    for s in range(64, 20, -1):
+    for s in range(55, 20, -1):  # 55 = largest size the layout was designed for
         if max(sprite(n, 'Orbitron-700', s, 3).shape[1] for n in (NAME1, NAME2)) <= 920: return s
     return 30
 NS = name_size()

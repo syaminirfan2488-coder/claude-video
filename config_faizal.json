@@ -1,0 +1,12 @@
+{
+  "tracker": "face",
+  "name1": "MUHAMMAD FAIZAL",
+  "name2": "BIN KAMARUDIN",
+  "code": "AS125",
+  "matric": "2026218556",
+  "side": "left",
+  "time_scale": 0.85,
+  "off0": 6.1,
+  "panel_k": 0.80,
+  "gap": 255
+}
